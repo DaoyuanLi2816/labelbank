@@ -3,8 +3,8 @@
 import random
 
 import pytest
-
 import reference_impl as ref
+
 from labelbank import apk, mapk, recall_at_k
 
 
@@ -31,9 +31,7 @@ class TestCompetitionEquivalence:
         for _ in range(100):
             n = rng.randint(1, 20)
             actual = [[rng.randrange(100)] for _ in range(n)]
-            predicted = [
-                [rng.randrange(100) for _ in range(rng.randint(1, 30))] for _ in range(n)
-            ]
+            predicted = [[rng.randrange(100) for _ in range(rng.randint(1, 30))] for _ in range(n)]
             assert mapk(actual, predicted, 25) == pytest.approx(
                 float(ref.mapk(actual, predicted, 25))
             )

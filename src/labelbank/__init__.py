@@ -18,10 +18,16 @@ from .formatting import (
     format_query,
     render_chatml,
 )
-from .metrics import apk, mapk, recall_at_k
-from .mining import build_pools, ensure_gold_in_top_k, gold_first_pool
+from .metrics import apk, evaluate_rankings, mapk, mrr_at_k, ndcg_at_k, recall_at_k
+from .mining import (
+    build_pools,
+    ensure_gold_in_top_k,
+    gold_first_pool,
+    margin_filtered_pool,
+    mining_overlap_stats,
+)
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 
 __all__ = [
     "LabelBank",
@@ -36,9 +42,14 @@ __all__ = [
     "apk",
     "mapk",
     "recall_at_k",
+    "mrr_at_k",
+    "ndcg_at_k",
+    "evaluate_rankings",
     "build_pools",
     "ensure_gold_in_top_k",
     "gold_first_pool",
+    "margin_filtered_pool",
+    "mining_overlap_stats",
     "__version__",
 ]
 

@@ -1,0 +1,202 @@
+{
+  "schema_version": 2,
+  "generated_at": "2026-12-28T00:37:33.973257+00:00",
+  "git_commit": "45a333b5d44e6ea869f4d8e5125cde3ad25ccf78",
+  "config": {
+    "model": "Qwen/Qwen2.5-1.5B-Instruct",
+    "datasets": [
+      "banking77",
+      "clinc150"
+    ],
+    "train_size": 0,
+    "test_size": 0,
+    "pool_size": 10,
+    "rerank_k": 5,
+    "batch_size": 8,
+    "grad_accum": 1,
+    "eval_batch_size": 64,
+    "rerank_batch_size": 8,
+    "rerank_grad_accum": 2,
+    "rerank_eval_batch_size": 32,
+    "seed": 42,
+    "work_dir": "/content/labelbank_v030_work",
+    "out": "/content/labelbank_twostage_v030.json"
+  },
+  "environment": {
+    "python": "3.13.18",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "packages": {
+      "labelbank": "0.3.0",
+      "torch": "2.14.1+cu130",
+      "transformers": "5.24.1",
+      "peft": "0.22.0",
+      "trl": "1.20.0",
+      "datasets": "5.0.1"
+    },
+    "cuda": "13.0",
+    "gpu": "NVIDIA A100-SXM4-80GB",
+    "vram_gib": 79.25
+  },
+  "datasets": {
+    "banking77": {
+      "bank_size": 77,
+      "train_size": 2000,
+      "test_size": 1000,
+      "pool_size": 10,
+      "rerank_k": 5,
+      "arms": {
+        "zero_shot": {
+          "map@25": 0.0641,
+          "mrr@10": 0.0532,
+          "ndcg@10": 0.0833,
+          "recall@1": 0.011,
+          "recall@3": 0.067,
+          "recall@5": 0.107,
+          "recall@10": 0.183,
+          "recall@25": 0.365,
+          "wall_seconds": 22.71
+        },
+        "bootstrap_random": {
+          "map@25": 0.8189,
+          "mrr@10": 0.8182,
+          "ndcg@10": 0.8602,
+          "recall@1": 0.71,
+          "recall@3": 0.929,
+          "recall@5": 0.971,
+          "recall@10": 0.986,
+          "recall@25": 0.995,
+          "wall_seconds": 118.99
+        },
+        "mined_round_1": {
+          "map@25": 0.8693,
+          "mrr@10": 0.8685,
+          "ndcg@10": 0.8968,
+          "recall@1": 0.799,
+          "recall@3": 0.927,
+          "recall@5": 0.963,
+          "recall@10": 0.983,
+          "recall@25": 0.995,
+          "wall_seconds": 118.44
+        },
+        "mined_round_2": {
+          "map@25": 0.8743,
+          "mrr@10": 0.8739,
+          "ndcg@10": 0.9022,
+          "recall@1": 0.805,
+          "recall@3": 0.933,
+          "recall@5": 0.975,
+          "recall@10": 0.988,
+          "recall@25": 0.994,
+          "wall_seconds": 119.11
+        },
+        "stage2_reranker": {
+          "map@25": 0.8712,
+          "mrr@10": 0.8708,
+          "ndcg@10": 0.9001,
+          "recall@1": 0.795,
+          "recall@3": 0.937,
+          "recall@5": 0.975,
+          "recall@10": 0.988,
+          "recall@25": 0.994,
+          "wall_seconds": 126.91
+        },
+        "stage2_reranker_debiased": {
+          "map@25": 0.8693,
+          "mrr@10": 0.8689,
+          "ndcg@10": 0.8986,
+          "recall@1": 0.792,
+          "recall@3": 0.938,
+          "recall@5": 0.975,
+          "recall@10": 0.988,
+          "recall@25": 0.994,
+          "eval_seconds": 9.56
+        }
+      },
+      "mining_r1_to_r2_overlap": {
+        "mean_jaccard": 0.5741,
+        "mean_replacement_rate": 0.2845,
+        "queries": 2000.0
+      }
+    },
+    "clinc150": {
+      "bank_size": 150,
+      "train_size": 3000,
+      "test_size": 1000,
+      "pool_size": 10,
+      "rerank_k": 5,
+      "arms": {
+        "zero_shot": {
+          "map@25": 0.0519,
+          "mrr@10": 0.0435,
+          "ndcg@10": 0.0624,
+          "recall@1": 0.013,
+          "recall@3": 0.056,
+          "recall@5": 0.082,
+          "recall@10": 0.124,
+          "recall@25": 0.28,
+          "wall_seconds": 3.06
+        },
+        "bootstrap_random": {
+          "map@25": 0.8973,
+          "mrr@10": 0.8969,
+          "ndcg@10": 0.9204,
+          "recall@1": 0.835,
+          "recall@3": 0.957,
+          "recall@5": 0.974,
+          "recall@10": 0.991,
+          "recall@25": 0.998,
+          "wall_seconds": 175.38
+        },
+        "mined_round_1": {
+          "map@25": 0.947,
+          "mrr@10": 0.9469,
+          "ndcg@10": 0.959,
+          "recall@1": 0.914,
+          "recall@3": 0.98,
+          "recall@5": 0.991,
+          "recall@10": 0.995,
+          "recall@25": 0.997,
+          "wall_seconds": 175.36
+        },
+        "mined_round_2": {
+          "map@25": 0.9518,
+          "mrr@10": 0.9514,
+          "ndcg@10": 0.9613,
+          "recall@1": 0.925,
+          "recall@3": 0.974,
+          "recall@5": 0.987,
+          "recall@10": 0.991,
+          "recall@25": 0.996,
+          "wall_seconds": 176.38
+        },
+        "stage2_reranker": {
+          "map@25": 0.9459,
+          "mrr@10": 0.9455,
+          "ndcg@10": 0.9571,
+          "recall@1": 0.909,
+          "recall@3": 0.983,
+          "recall@5": 0.987,
+          "recall@10": 0.991,
+          "recall@25": 0.996,
+          "wall_seconds": 180.22
+        },
+        "stage2_reranker_debiased": {
+          "map@25": 0.9593,
+          "mrr@10": 0.959,
+          "ndcg@10": 0.9671,
+          "recall@1": 0.935,
+          "recall@3": 0.984,
+          "recall@5": 0.987,
+          "recall@10": 0.991,
+          "recall@25": 0.996,
+          "eval_seconds": 7.75
+        }
+      },
+      "mining_r1_to_r2_overlap": {
+        "mean_jaccard": 0.4046,
+        "mean_replacement_rate": 0.444,
+        "queries": 3000.0
+      }
+    }
+  }
+}

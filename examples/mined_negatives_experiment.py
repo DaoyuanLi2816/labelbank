@@ -33,10 +33,7 @@ import random
 
 from labelbank import BiEncoderRetriever, LabelBank, build_pools
 
-QUERY_PREFIX = (
-    "<instruct>Match the customer message to the banking intent it expresses."
-    "\n<query>"
-)
+QUERY_PREFIX = "<instruct>Match the customer message to the banking intent it expresses.\n<query>"
 
 
 def load_banking77(train_size: int, test_size: int, seed: int):

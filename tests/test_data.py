@@ -7,8 +7,8 @@ row order, query text bytes, and gold ids.
 
 import pandas as pd
 import pytest
-
 import reference_impl as ref
+
 from labelbank import LabelBank, from_pairs, load_eedi
 
 
@@ -66,7 +66,13 @@ class TestCompetitionEquivalence:
         train_csv, mapping_csv = synthetic_eedi
         ours, _ = load_eedi(train_csv, mapping_csv)
         text = ours["AllText"].iloc[0]
-        for section in ("### Construct", "### Subject", "### Question", "### Correct Answer", "### Wrong Answer"):
+        for section in (
+            "### Construct",
+            "### Subject",
+            "### Question",
+            "### Correct Answer",
+            "### Wrong Answer",
+        ):
             assert section in text
 
 

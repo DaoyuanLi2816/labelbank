@@ -88,12 +88,12 @@ def build_rerank_text(
     return text + question
 
 
-def render_chatml(user_text: str, answer_letter: str = "", system: str = RERANK_SYSTEM_PROMPT) -> str:
+def render_chatml(
+    user_text: str, answer_letter: str = "", system: str = RERANK_SYSTEM_PROMPT
+) -> str:
     """Render the full ChatML training example (or, with ``answer_letter=""``,
     a generation prompt ending right after the assistant tag)."""
-    rendered = CHATML_RERANK_TEMPLATE.format(
-        system=system, user=user_text, answer=answer_letter
-    )
+    rendered = CHATML_RERANK_TEMPLATE.format(system=system, user=user_text, answer=answer_letter)
     if answer_letter == "":
         # Cut after the assistant tag for generation.
         marker = "<|im_start|>assistant\n"

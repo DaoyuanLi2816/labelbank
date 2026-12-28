@@ -40,9 +40,16 @@ import yaml
 from .data import LabelBank, load_eedi
 from .mining import build_pools
 
-__all__ = ["RunConfig", "load_config", "run_retriever", "run_reranker"]
+__all__ = [
+    "RunConfig",
+    "load_config",
+    "summarize_data",
+    "run_retriever",
+    "run_reranker",
+    "run_full",
+]
 
-_STAGES = ("retriever", "reranker")
+_STAGES = ("retriever", "reranker", "full")
 _FORMATS = ("generic", "eedi")
 
 
@@ -56,13 +63,13 @@ class RunConfig:
 
     # data
     data_format: str = "generic"  # "generic": csv/parquet with query/gold columns
-    train_path: str = ""          # generic file, or the Eedi train csv
-    bank_path: str = ""           # generic bank csv, or misconception_mapping.csv
+    train_path: str = ""  # generic file, or the Eedi train csv
+    bank_path: str = ""  # generic bank csv, or misconception_mapping.csv
     query_col: str = "query"
     gold_col: str = "gold_id"
     id_col: str = "id"
     text_col: str = "text"
-    eval_holdout: float = 0.05    # random holdout when no fold split is used
+    eval_holdout: float = 0.05  # random holdout when no fold split is used
     fold_col: str = "fold"
     eval_fold: Optional[int] = None  # use this fold as eval (needs fold_col)
 
@@ -92,7 +99,7 @@ class RunConfig:
     map_k: int = 25
 
     # reranker stage
-    rankings_path: str = ""       # rankings.parquet from the retriever stage
+    rankings_path: str = ""  # rankings.parquet from the retriever stage
     rerank_k: int = 5
     candidate_noun: str = "label"
     rerank_epochs: int = 1
@@ -100,14 +107,14 @@ class RunConfig:
     rerank_gradient_accumulation_steps: int = 4
     rerank_lr: float = 1e-4
     max_seq_length: int = 1024
+    rerank_debias: bool = True
+    rerank_eval_batch_size: int = 8
 
     def __post_init__(self) -> None:
         if self.stage not in _STAGES:
             raise ValueError(f"stage must be one of {_STAGES}, got {self.stage!r}")
         if self.data_format not in _FORMATS:
-            raise ValueError(
-                f"data_format must be one of {_FORMATS}, got {self.data_format!r}"
-            )
+            raise ValueError(f"data_format must be one of {_FORMATS}, got {self.data_format!r}")
 
 
 def load_config(path: str) -> RunConfig:
@@ -134,7 +141,28 @@ def _load_bank(cfg: RunConfig) -> LabelBank:
             ids=mapping["MisconceptionId"].tolist(),
             texts=mapping["MisconceptionName"].tolist(),
         )
+    if str(cfg.bank_path).endswith(".parquet"):
+        return LabelBank.from_parquet(cfg.bank_path, id_col=cfg.id_col, text_col=cfg.text_col)
+    if str(cfg.bank_path).endswith(".jsonl"):
+        return LabelBank.from_jsonl(cfg.bank_path, id_col=cfg.id_col, text_col=cfg.text_col)
     return LabelBank.from_csv(cfg.bank_path, id_col=cfg.id_col, text_col=cfg.text_col)
+
+
+def summarize_data(cfg: RunConfig) -> dict:
+    """Validate config and datasets without loading a model (GPU-free preflight)."""
+    train_df, eval_df, bank = load_data(cfg)
+    return {
+        "stage": cfg.stage,
+        "data_format": cfg.data_format,
+        "bank_size": len(bank),
+        "train_rows": len(train_df),
+        "eval_rows": len(eval_df),
+        "unique_train_golds": int(train_df["gold_id"].nunique()),
+        "pool_size": cfg.pool_size,
+        "mining_rounds": cfg.mining_rounds,
+        "rerank_k": cfg.rerank_k,
+        "model_name": cfg.model_name,
+    }
 
 
 def load_data(cfg: RunConfig):
@@ -234,9 +262,7 @@ def run_retriever(cfg: RunConfig) -> dict:
     metrics["bootstrap"] = _evaluate(retriever, eval_df, bank, cfg)
     print(f"bootstrap: {metrics['bootstrap']}")
 
-    train_rankings = retriever.retrieve(
-        train_queries, bank, batch_size=cfg.eval_batch_size
-    )
+    train_rankings = retriever.retrieve(train_queries, bank, batch_size=cfg.eval_batch_size)
 
     for round_idx in range(1, cfg.mining_rounds + 1):
         pools = build_pools(train_rankings, train_golds, top_k=cfg.pool_size)
@@ -256,9 +282,7 @@ def run_retriever(cfg: RunConfig) -> dict:
         )
         metrics[f"round_{round_idx}"] = _evaluate(retriever, eval_df, bank, cfg)
         print(f"round_{round_idx}: {metrics[f'round_{round_idx}']}")
-        train_rankings = retriever.retrieve(
-            train_queries, bank, batch_size=cfg.eval_batch_size
-        )
+        train_rankings = retriever.retrieve(train_queries, bank, batch_size=cfg.eval_batch_size)
 
     # Save adapter (PEFT) or full model, the rankings both stages need, metrics.
     save_dir = os.path.join(cfg.output_dir, "adapter")
@@ -284,13 +308,16 @@ def run_retriever(cfg: RunConfig) -> dict:
 
 
 def run_reranker(cfg: RunConfig):
-    """Train the listwise reranker on the retriever stage's rankings."""
+    """Train and evaluate the listwise reranker on the retriever stage's rankings."""
+    from .metrics import evaluate_rankings
     from .reranker import ListwiseReranker, build_training_rows
 
     os.makedirs(cfg.output_dir, exist_ok=True)
     bank = _load_bank(cfg)
-    rankings = pd.read_parquet(cfg.rankings_path)
+    rankings_path = cfg.rankings_path or os.path.join(cfg.output_dir, "rankings.parquet")
+    rankings = pd.read_parquet(rankings_path)
     train_rows = rankings[rankings["split"] == "train"]
+    eval_rows = rankings[rankings["split"] == "eval"]
 
     rows = build_training_rows(
         train_rows["query"].tolist(),
@@ -302,7 +329,10 @@ def run_reranker(cfg: RunConfig):
     )
 
     reranker = ListwiseReranker.from_pretrained(
-        cfg.model_name, dtype=cfg.dtype, candidate_noun=cfg.candidate_noun
+        cfg.model_name,
+        load_in_4bit=cfg.load_in_4bit,
+        dtype=cfg.dtype,
+        candidate_noun=cfg.candidate_noun,
     )
     trainer = reranker.train(
         rows,
@@ -315,19 +345,84 @@ def run_reranker(cfg: RunConfig):
         lr=cfg.rerank_lr,
         seed=cfg.seed,
     )
+    reranker.save_pretrained(os.path.join(cfg.output_dir, "reranker_adapter"))
+
+    if not eval_rows.empty:
+        eval_queries = eval_rows["query"].tolist()
+        eval_ranked = [list(r) for r in eval_rows["ranked_ids"]]
+        eval_golds = eval_rows["gold_id"].tolist()
+        stage1_metrics = {
+            k: round(float(v), 4)
+            for k, v in evaluate_rankings(
+                eval_golds, eval_ranked, ks=tuple(cfg.eval_ks), map_k=cfg.map_k
+            ).items()
+        }
+        rerank_res = reranker.evaluate(
+            eval_queries,
+            eval_ranked,
+            eval_golds,
+            bank,
+            rerank_k=cfg.rerank_k,
+            ks=tuple(cfg.eval_ks),
+            map_k=cfg.map_k,
+            batch_size=cfg.rerank_eval_batch_size,
+            debias=False,
+        )
+        rerank_res.pop("reranked")
+        stage2_raw = {k: round(float(v), 4) for k, v in rerank_res.items()}
+        summary = {"retriever_stage1": stage1_metrics, "reranker_stage2": stage2_raw}
+        if cfg.rerank_debias:
+            deb_res = reranker.evaluate(
+                eval_queries,
+                eval_ranked,
+                eval_golds,
+                bank,
+                rerank_k=cfg.rerank_k,
+                ks=tuple(cfg.eval_ks),
+                map_k=cfg.map_k,
+                batch_size=cfg.rerank_eval_batch_size,
+                debias=True,
+            )
+            deb_res.pop("reranked")
+            summary["reranker_stage2_debiased"] = {
+                k: round(float(v), 4) for k, v in deb_res.items()
+            }
+        with open(
+            os.path.join(cfg.output_dir, "reranker_metrics.json"), "w", encoding="utf-8"
+        ) as f:
+            json.dump(summary, f, indent=2)
+        print(f"reranker_metrics: {json.dumps(summary)}")
     return trainer
+
+
+def run_full(cfg: RunConfig) -> dict:
+    """Run Stage 1 retriever + hard-negative mining followed by Stage 2 listwise reranker."""
+    stage1_metrics = run_retriever(cfg)
+    run_reranker(cfg)
+    return stage1_metrics
 
 
 def main(argv: Optional[List[str]] = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cfg", required=True, help="Path to a YAML config")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Validate config and dataset splits without loading a model.",
+    )
     args = parser.parse_args(argv)
     cfg = load_config(args.cfg)
+    if args.dry_run:
+        print(json.dumps(summarize_data(cfg), indent=2))
+        return
     if cfg.stage == "retriever":
         metrics = run_retriever(cfg)
         print(json.dumps(metrics, indent=2))
-    else:
+    elif cfg.stage == "reranker":
         run_reranker(cfg)
+    else:
+        metrics = run_full(cfg)
+        print(json.dumps(metrics, indent=2))
 
 
 if __name__ == "__main__":

@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use labelbank in research or benchmarks, please cite it as below."
+title: "labelbank: Retrieve + Rerank Over Closed Label Banks"
+authors:
+  - family-names: Li
+    given-names: Daoyuan
+version: 0.3.0
+license: MIT
+repository-code: https://github.com/DaoyuanLi2816/labelbank
+url: https://github.com/DaoyuanLi2816/labelbank

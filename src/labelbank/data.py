@@ -7,8 +7,8 @@ against a verbatim copy of the original polars pipeline.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Optional, Sequence
 
 import pandas as pd
 
@@ -28,13 +28,14 @@ class LabelBank:
 
     def __post_init__(self):
         if len(self.ids) != len(self.texts):
-            raise ValueError(
-                f"ids ({len(self.ids)}) and texts ({len(self.texts)}) must align"
-            )
+            raise ValueError(f"ids ({len(self.ids)}) and texts ({len(self.texts)}) must align")
         self._id_to_text = dict(zip(self.ids, self.texts))
 
     def __len__(self) -> int:
         return len(self.ids)
+
+    def __contains__(self, label_id) -> bool:
+        return label_id in self._id_to_text
 
     def text_of(self, label_id) -> str:
         return self._id_to_text[label_id]
@@ -43,9 +44,22 @@ class LabelBank:
         return [self._id_to_text[i] for i in label_ids]
 
     @classmethod
-    def from_csv(cls, path, id_col: str, text_col: str) -> "LabelBank":
+    def from_csv(cls, path, id_col: str, text_col: str) -> LabelBank:
         df = pd.read_csv(path)
         return cls(ids=df[id_col].tolist(), texts=df[text_col].tolist())
+
+    @classmethod
+    def from_jsonl(cls, path, id_col: str, text_col: str) -> LabelBank:
+        df = pd.read_json(path, lines=True)
+        return cls(ids=df[id_col].tolist(), texts=df[text_col].tolist())
+
+    @classmethod
+    def from_parquet(cls, path, id_col: str, text_col: str) -> LabelBank:
+        df = pd.read_parquet(path)
+        return cls(ids=df[id_col].tolist(), texts=df[text_col].tolist())
+
+    def to_dataframe(self, id_col: str = "id", text_col: str = "text") -> pd.DataFrame:
+        return pd.DataFrame({id_col: self.ids, text_col: self.texts})
 
 
 def from_pairs(queries: Sequence[str], gold_ids: Sequence) -> pd.DataFrame:

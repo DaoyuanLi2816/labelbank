@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 432" width="960" height="432" role="img" aria-label="labelbank v0.3.0 two-stage retrieve and rerank benchmarks on banking77 (77 intents) and clinc150 (150 intents) using Qwen2.5-1.5B-Instruct: self-mined hard negatives add +8 to +9.5 pp Recall@1, and reverse-order debiased reranking pushes clinc150 to 93.5% Recall@1 and 0.9593 MAP@25.">
+  <rect width="960" height="432" rx="14" fill="#f8fafc"/>
+  <rect x="1" y="1" width="958" height="430" rx="13" fill="none" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="26" y="36" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="19" font-weight="700" fill="#0f172a">labelbank v0.3.0 — Two-Stage Retrieve + Debiased Rerank (Qwen2.5-1.5B-Instruct)</text>
+  <text x="26" y="58" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13.5" fill="#475569">Measured on A100-80GB · 1,000 held-out test queries per bank · pool_size=10 · top-5 generative listwise reranker</text>
+  <rect x="26" y="76" width="444" height="330" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="44" y="104" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="15" font-weight="700" fill="#0f172a">1. banking77 (77 Intents · 2k Train)</text>
+  <rect x="44" y="115" width="348" height="24" rx="12" fill="#ccfbf1"/>
+  <text x="218" y="131" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" font-weight="700" fill="#0f766e">+9.5 pp R@1 via 2-round self-mining</text>
+  <text x="44" y="172" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" fill="#334155">Zero-shot backbone</text>
+  <rect x="206" y="159" width="4.0" height="18" rx="4" fill="#94a3b8"/>
+  <text x="217.0" y="172" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#475569">1.1% (0.064)</text>
+  <text x="44" y="208" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" fill="#334155">Random negs (bootstrap)</text>
+  <rect x="206" y="195" width="107.9" height="18" rx="4" fill="#64748b"/>
+  <text x="320.9" y="208" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#475569">71.0% (0.819)</text>
+  <text x="44" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" fill="#334155">Self-mined R1</text>
+  <rect x="206" y="231" width="121.4" height="18" rx="4" fill="#2563eb"/>
+  <text x="334.4" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#2563eb">79.9% (0.869)</text>
+  <text x="44" y="280" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#0f172a">Self-mined R2</text>
+  <rect x="206" y="267" width="122.4" height="18" rx="4" fill="#0284c7"/>
+  <text x="335.4" y="280" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#0284c7">80.5% (0.874)</text>
+  <text x="44" y="316" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" fill="#334155">Rerank top-5 (raw)</text>
+  <rect x="206" y="303" width="120.8" height="18" rx="4" fill="#d97706"/>
+  <text x="333.8" y="316" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#d97706">79.5% (0.871)</text>
+  <text x="44" y="352" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" fill="#334155">Rerank top-5 (debiased)</text>
+  <rect x="206" y="339" width="120.4" height="18" rx="4" fill="#0f766e"/>
+  <text x="333.4" y="352" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#0f766e">79.2% (0.869)</text>
+  <line x1="44" y1="372" x2="452" y2="372" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="44" y="392" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#64748b">Bars: Recall@1 (MAP@25 in parens) · R@5 reaches 97.5%</text>
+  <rect x="490" y="76" width="444" height="330" rx="10" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <text x="508" y="104" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="15" font-weight="700" fill="#0f172a">2. clinc150 (150 Intents · 3k Train)</text>
+  <rect x="508" y="115" width="348" height="24" rx="12" fill="#dbeafe"/>
+  <text x="682" y="131" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12.5" font-weight="700" fill="#1d4ed8">Debiased rerank: 93.5% R@1 · 0.9593 MAP</text>
+  <text x="508" y="172" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" fill="#334155">Zero-shot backbone</text>
+  <rect x="670" y="159" width="4.0" height="18" rx="4" fill="#94a3b8"/>
+  <text x="681.0" y="172" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#475569">1.3% (0.052)</text>
+  <text x="508" y="208" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" fill="#334155">Random negs (bootstrap)</text>
+  <rect x="670" y="195" width="126.9" height="18" rx="4" fill="#64748b"/>
+  <text x="803.9" y="208" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#475569">83.5% (0.897)</text>
+  <text x="508" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" fill="#334155">Self-mined R1</text>
+  <rect x="670" y="231" width="138.9" height="18" rx="4" fill="#2563eb"/>
+  <text x="815.9" y="244" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#2563eb">91.4% (0.947)</text>
+  <text x="508" y="280" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" fill="#334155">Self-mined R2</text>
+  <rect x="670" y="267" width="140.6" height="18" rx="4" fill="#0284c7"/>
+  <text x="817.6" y="280" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#0284c7">92.5% (0.952)</text>
+  <text x="508" y="316" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="500" fill="#334155">Rerank top-5 (raw)</text>
+  <rect x="670" y="303" width="138.2" height="18" rx="4" fill="#d97706"/>
+  <text x="815.2" y="316" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#d97706">90.9% (0.946)</text>
+  <text x="508" y="352" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#0f172a">Rerank top-5 (debiased)</text>
+  <rect x="670" y="339" width="142.1" height="18" rx="4" fill="#0f766e"/>
+  <text x="819.1" y="352" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="12" font-weight="700" fill="#0f766e">93.5% (0.959)</text>
+  <line x1="508" y1="372" x2="916" y2="372" stroke="#f1f5f9" stroke-width="1"/>
+  <text x="508" y="392" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="11.5" fill="#64748b">Bars: Recall@1 (MAP@25 in parens) · R@5 reaches 98.7%</text>
+</svg>

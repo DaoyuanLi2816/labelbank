@@ -4,6 +4,7 @@ import random
 import string
 
 import reference_impl as ref
+
 from labelbank import (
     DEFAULT_QUERY_PREFIX,
     build_rerank_text,
@@ -14,7 +15,9 @@ from labelbank import (
 
 
 def _random_text(rng, n_words=8):
-    words = ["".join(rng.choices(string.ascii_lowercase, k=rng.randint(2, 9))) for _ in range(n_words)]
+    words = [
+        "".join(rng.choices(string.ascii_lowercase, k=rng.randint(2, 9))) for _ in range(n_words)
+    ]
     return " ".join(words)
 
 

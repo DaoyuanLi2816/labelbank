@@ -16,7 +16,13 @@ from __future__ import annotations
 import random
 from typing import Optional, Sequence
 
-__all__ = ["gold_first_pool", "build_pools", "ensure_gold_in_top_k"]
+__all__ = [
+    "gold_first_pool",
+    "build_pools",
+    "ensure_gold_in_top_k",
+    "margin_filtered_pool",
+    "mining_overlap_stats",
+]
 
 
 def gold_first_pool(predicted: Sequence, gold, top_k: int = 25) -> list:
@@ -75,3 +81,67 @@ def ensure_gold_in_top_k(
     rng.shuffle(shuffled)
 
     return shuffled, shuffled.index(gold)
+
+
+def margin_filtered_pool(
+    predicted: Sequence,
+    scores: Sequence[float],
+    gold,
+    top_k: int = 25,
+    *,
+    margin: float = 0.05,
+) -> list:
+    """Build a gold-first hard-negative pool that filters potential false negatives.
+
+    Any negative candidate whose similarity score exceeds ``gold_score - margin`` is
+    skipped (when ``gold`` appears in *predicted* with known score), preventing near-
+    duplicate sibling labels from acting as false negatives. Falls back to standard
+    hardest remaining candidates so the returned pool keeps length ``min(top_k, len)``.
+    """
+    pairs = list(zip(predicted, scores))
+    gold_score: float | None = None
+    for cand, sc in pairs:
+        if cand == gold:
+            gold_score = float(sc)
+            break
+
+    negatives = []
+    skipped = []
+    for cand, sc in pairs:
+        if cand == gold:
+            continue
+        if gold_score is not None and float(sc) > gold_score - margin:
+            skipped.append(cand)
+        else:
+            negatives.append(cand)
+
+    needed = max(0, top_k - 1)
+    chosen = negatives[:needed]
+    if len(chosen) < needed:
+        chosen.extend(skipped[: needed - len(chosen)])
+    return [gold] + chosen
+
+
+def mining_overlap_stats(
+    prev_pools: Sequence[Sequence],
+    next_pools: Sequence[Sequence],
+) -> dict[str, float]:
+    """Measure negative-pool churn (Jaccard overlap & replacement rate) between rounds."""
+    if not prev_pools or len(prev_pools) != len(next_pools):
+        return {"mean_jaccard": 0.0, "mean_replacement_rate": 0.0, "queries": 0}
+    jaccards = []
+    replacements = []
+    for a, b in zip(prev_pools, next_pools):
+        sa = set(a[1:])
+        sb = set(b[1:])
+        union = len(sa | sb)
+        jacc = (len(sa & sb) / union) if union else 1.0
+        repl = (len(sb - sa) / len(sb)) if sb else 0.0
+        jaccards.append(jacc)
+        replacements.append(repl)
+    n = len(prev_pools)
+    return {
+        "mean_jaccard": sum(jaccards) / n,
+        "mean_replacement_rate": sum(replacements) / n,
+        "queries": float(n),
+    }

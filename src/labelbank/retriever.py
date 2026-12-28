@@ -13,10 +13,10 @@ import numpy as np
 
 from .data import LabelBank
 from .formatting import format_label, format_query
-from .metrics import mapk, recall_at_k
+from .metrics import mapk, mrr_at_k, ndcg_at_k, recall_at_k
 
 if TYPE_CHECKING:  # pragma: no cover
-    import torch
+    pass
 
 __all__ = ["last_token_pool", "encode_texts", "BiEncoderRetriever"]
 
@@ -46,7 +46,6 @@ def encode_texts(model, tokenizer, texts, max_length: int, normalize: bool = Tru
     flattened, preserving group order) — matching the training-loop contract
     where each query's passage group is ``[positive, negatives...]``.
     """
-    import torch
     import torch.nn.functional as F
 
     if isinstance(texts[0], list):
@@ -129,6 +128,8 @@ class BiEncoderRetriever:
         from ._compat import model_dtype_kwargs
 
         tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
+        if tokenizer.pad_token is None:
+            tokenizer.pad_token = tokenizer.eos_token
         model = AutoModel.from_pretrained(
             model_name,
             device_map=device_map,
@@ -140,6 +141,11 @@ class BiEncoderRetriever:
 
         if trainable:
             from peft import LoraConfig, TaskType, get_peft_model
+
+            if load_in_4bit:
+                from peft import prepare_model_for_kbit_training
+
+                model = prepare_model_for_kbit_training(model)
 
             lora = lora or {}
             lora_config = LoraConfig(
@@ -156,6 +162,35 @@ class BiEncoderRetriever:
             model = get_peft_model(model, lora_config)
 
         return cls(model, tokenizer, **kwargs)
+
+    @classmethod
+    def from_adapter(
+        cls,
+        base_model_name: str,
+        adapter_dir: str,
+        load_in_4bit: bool = False,
+        dtype: str = "bfloat16",
+        device_map: str = "auto",
+        **kwargs,
+    ) -> BiEncoderRetriever:
+        """Load a base backbone and attach a saved PEFT LoRA retriever adapter."""
+        from peft import PeftModel
+
+        base = cls.from_pretrained(
+            base_model_name,
+            load_in_4bit=load_in_4bit,
+            dtype=dtype,
+            device_map=device_map,
+            trainable=False,
+            **kwargs,
+        )
+        base.model = PeftModel.from_pretrained(base.model, adapter_dir)
+        return base
+
+    def save_pretrained(self, save_dir: str) -> None:
+        """Save the retriever model/adapter and tokenizer."""
+        self.model.save_pretrained(save_dir)
+        self.tokenizer.save_pretrained(save_dir)
 
     def _embed(self, texts: Sequence[str], max_length: int, batch_size: int):
         import torch
@@ -177,6 +212,25 @@ class BiEncoderRetriever:
         formatted = [format_label(t, self.label_prefix) for t in texts]
         return self._embed(formatted, self.label_max_length, batch_size)
 
+    def retrieve_with_scores(
+        self,
+        queries: Sequence[str],
+        bank: LabelBank,
+        top_k: Optional[int] = None,
+        batch_size: int = 4,
+    ) -> tuple[list, list]:
+        """Rank bank entries for each query and return ``(ranked_ids, ranked_scores)``."""
+        q = self.embed_queries(queries, batch_size)
+        p = self.embed_labels(bank.texts, batch_size)
+        scores = (q @ p.T).float().cpu().numpy()
+        order = np.argsort(-scores, axis=1)
+        if top_k is not None:
+            order = order[:, :top_k]
+        ids = np.asarray(bank.ids)
+        ranked_ids = [ids[row].tolist() for row in order]
+        ranked_scores = [scores[i, row].tolist() for i, row in enumerate(order)]
+        return ranked_ids, ranked_scores
+
     def retrieve(
         self,
         queries: Sequence[str],
@@ -188,14 +242,8 @@ class BiEncoderRetriever:
 
         Returns a list of ranked label-id lists (full ranking, or ``top_k``).
         """
-        q = self.embed_queries(queries, batch_size)
-        p = self.embed_labels(bank.texts, batch_size)
-        scores = (q @ p.T).float().cpu().numpy()
-        order = np.argsort(-scores, axis=1)
-        if top_k is not None:
-            order = order[:, :top_k]
-        ids = np.asarray(bank.ids)
-        return [ids[row].tolist() for row in order]
+        ranked_ids, _ = self.retrieve_with_scores(queries, bank, top_k=top_k, batch_size=batch_size)
+        return ranked_ids
 
     def evaluate(
         self,
@@ -206,9 +254,13 @@ class BiEncoderRetriever:
         map_k: int = 25,
         batch_size: int = 4,
     ) -> dict:
-        """MAP@K plus a Recall@K ladder against the full bank."""
+        """MAP@K, MRR@10, NDCG@10, plus a Recall@K ladder against the full bank."""
         ranked = self.retrieve(queries, bank, top_k=None, batch_size=batch_size)
-        result = {f"map@{map_k}": mapk([[g] for g in gold_ids], [r[:map_k] for r in ranked], k=map_k)}
+        result = {
+            f"map@{map_k}": mapk([[g] for g in gold_ids], [r[:map_k] for r in ranked], k=map_k),
+            "mrr@10": mrr_at_k(gold_ids, ranked, k=10),
+            "ndcg@10": ndcg_at_k(gold_ids, ranked, k=10),
+        }
         result.update(recall_at_k(gold_ids, ranked, ks))
         result["ranked"] = ranked
         return result

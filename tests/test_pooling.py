@@ -5,6 +5,7 @@ import pytest
 torch = pytest.importorskip("torch")
 
 import reference_impl as ref
+
 from labelbank.retriever import last_token_pool
 
 
@@ -52,6 +53,4 @@ class TestCompetitionEquivalence:
                     mask[i, t - L :] = 1
                 else:
                     mask[i, :L] = 1
-            assert torch.equal(
-                last_token_pool(hidden, mask), ref.last_token_pool(hidden, mask)
-            )
+            assert torch.equal(last_token_pool(hidden, mask), ref.last_token_pool(hidden, mask))

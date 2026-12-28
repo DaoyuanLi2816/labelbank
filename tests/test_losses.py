@@ -5,6 +5,7 @@ import pytest
 torch = pytest.importorskip("torch")
 
 import reference_impl as ref
+
 from labelbank.losses import no_in_batch_neg_loss
 
 
@@ -14,9 +15,7 @@ class TestCompetitionEquivalence:
     @pytest.mark.parametrize("dim", [8, 64])
     def test_scores_and_loss_identical(self, batch_size, group_size, dim):
         g = torch.Generator().manual_seed(batch_size * 1000 + group_size * 10 + dim)
-        q = torch.nn.functional.normalize(
-            torch.randn(batch_size, dim, generator=g), p=2, dim=1
-        )
+        q = torch.nn.functional.normalize(torch.randn(batch_size, dim, generator=g), p=2, dim=1)
         p = torch.nn.functional.normalize(
             torch.randn(batch_size * group_size, dim, generator=g), p=2, dim=1
         )

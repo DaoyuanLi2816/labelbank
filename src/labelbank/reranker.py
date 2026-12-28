@@ -15,9 +15,12 @@ from __future__ import annotations
 
 import random
 import string
-from typing import Optional, Sequence
+from collections.abc import Sequence
+from typing import Optional
 
+from .data import LabelBank
 from .formatting import RERANK_SYSTEM_PROMPT, build_rerank_text, render_chatml
+from .metrics import evaluate_rankings
 from .mining import ensure_gold_in_top_k
 
 __all__ = ["build_training_rows", "ListwiseReranker"]
@@ -55,7 +58,7 @@ def build_training_rows(
         rows.append(
             {
                 "prompt": prompt,
-                "completion": full[len(prompt):],
+                "completion": full[len(prompt) :],
                 "letter": letter,
                 "gold_index": gold_idx,
             }
@@ -82,23 +85,44 @@ class ListwiseReranker:
     def from_pretrained(
         cls,
         model_name: str,
+        load_in_4bit: bool = False,
         dtype: str = "bfloat16",
         device_map: str = "auto",
         **kwargs,
-    ) -> "ListwiseReranker":
+    ) -> ListwiseReranker:
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
         from ._compat import model_dtype_kwargs
 
+        torch_dtype = getattr(torch, dtype)
+        quantization_config = None
+        if load_in_4bit:
+            from transformers import BitsAndBytesConfig
+
+            quantization_config = BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_use_double_quant=True,
+                bnb_4bit_quant_type="nf4",
+                bnb_4bit_compute_dtype=torch_dtype,
+            )
+
         tokenizer = AutoTokenizer.from_pretrained(model_name, trust_remote_code=True)
+        if tokenizer.pad_token is None:
+            tokenizer.pad_token = tokenizer.eos_token
         model = AutoModelForCausalLM.from_pretrained(
             model_name,
             device_map=device_map,
             trust_remote_code=True,
-            **model_dtype_kwargs(getattr(torch, dtype)),
+            quantization_config=quantization_config,
+            **model_dtype_kwargs(torch_dtype),
         )
         return cls(model, tokenizer, **kwargs)
+
+    def save_pretrained(self, save_dir: str) -> None:
+        """Save the reranker model/adapter and tokenizer."""
+        self.model.save_pretrained(save_dir)
+        self.tokenizer.save_pretrained(save_dir)
 
     def _letter_token_ids(self, n: int) -> list:
         ids = []
@@ -107,28 +131,143 @@ class ListwiseReranker:
             ids.append(toks[0])
         return ids
 
+    def _score_prompts_batch(
+        self,
+        prompts: Sequence[str],
+        n_candidates: int,
+        batch_size: int = 8,
+    ) -> list[list[float]]:
+        """Score a batch of rerank prompts, returning softmax probabilities over A..N."""
+        import torch
+
+        if self.tokenizer.pad_token is None:
+            self.tokenizer.pad_token = self.tokenizer.eos_token
+        prev_side = getattr(self.tokenizer, "padding_side", "right")
+        self.tokenizer.padding_side = "left"
+        letter_ids = self._letter_token_ids(n_candidates)
+        all_probs: list[list[float]] = []
+
+        self.model.eval()
+        try:
+            with torch.no_grad():
+                for start in range(0, len(prompts), batch_size):
+                    chunk = list(prompts[start : start + batch_size])
+                    encoded = self.tokenizer(chunk, return_tensors="pt", padding=True)
+                    inputs = {
+                        k: v.to(self.model.device) if hasattr(v, "to") else v
+                        for k, v in encoded.items()
+                    }
+                    logits = self.model(**inputs).logits[:, -1, :]
+                    letter_logits = logits[:, letter_ids].float()
+                    probs = torch.softmax(letter_logits, dim=-1).cpu().tolist()
+                    all_probs.extend(probs)
+        finally:
+            self.tokenizer.padding_side = prev_side
+        return all_probs
+
+    def rerank_scores_batch(
+        self,
+        query_texts: Sequence[str],
+        candidate_texts_list: Sequence[Sequence[str]],
+        *,
+        batch_size: int = 8,
+        debias: bool = False,
+    ) -> list[list[float]]:
+        """Score each query's candidates; with ``debias=True``, average forward and
+        reversed candidate orders to cancel residual LLM slot/position bias."""
+        if not query_texts:
+            return []
+        k = len(candidate_texts_list[0])
+        fwd_prompts = [
+            render_chatml(
+                build_rerank_text(q, cands, candidate_noun=self.candidate_noun),
+                answer_letter="",
+                system=self.system,
+            )
+            for q, cands in zip(query_texts, candidate_texts_list)
+        ]
+        fwd_probs = self._score_prompts_batch(fwd_prompts, k, batch_size=batch_size)
+        if not debias or k <= 1:
+            return fwd_probs
+
+        rev_prompts = [
+            render_chatml(
+                build_rerank_text(q, list(reversed(cands)), candidate_noun=self.candidate_noun),
+                answer_letter="",
+                system=self.system,
+            )
+            for q, cands in zip(query_texts, candidate_texts_list)
+        ]
+        rev_probs = self._score_prompts_batch(rev_prompts, k, batch_size=batch_size)
+        blended = []
+        for fp, rp in zip(fwd_probs, rev_probs):
+            rp_aligned = list(reversed(rp))
+            blended.append([(a + b) * 0.5 for a, b in zip(fp, rp_aligned)])
+        return blended
+
+    def rerank_scores(
+        self,
+        query_text: str,
+        candidate_texts: Sequence[str],
+        *,
+        debias: bool = False,
+    ) -> list[float]:
+        """Return candidate probabilities aligned to *candidate_texts*."""
+        return self.rerank_scores_batch(
+            [query_text], [candidate_texts], batch_size=1, debias=debias
+        )[0]
+
+    def rerank_batch(
+        self,
+        query_texts: Sequence[str],
+        candidate_texts_list: Sequence[Sequence[str]],
+        *,
+        batch_size: int = 8,
+        debias: bool = False,
+    ) -> list[list[int]]:
+        """Return reordered candidate indices for a batch of queries."""
+        probs_list = self.rerank_scores_batch(
+            query_texts, candidate_texts_list, batch_size=batch_size, debias=debias
+        )
+        return [
+            sorted(range(len(probs)), key=lambda i: probs[i], reverse=True) for probs in probs_list
+        ]
+
     def rerank(
         self,
         query_text: str,
         candidate_texts: Sequence[str],
-    ) -> list:
+        *,
+        debias: bool = False,
+    ) -> list[int]:
         """Return candidate indices reordered by the model's letter logits."""
-        import torch
+        return self.rerank_batch([query_text], [candidate_texts], batch_size=1, debias=debias)[0]
 
-        user_text = build_rerank_text(
-            query_text, candidate_texts, candidate_noun=self.candidate_noun
-        )
-        prompt = render_chatml(user_text, answer_letter="", system=self.system)
-        inputs = self.tokenizer(prompt, return_tensors="pt").to(self.model.device)
+    def evaluate(
+        self,
+        queries: Sequence[str],
+        ranked_ids: Sequence[Sequence],
+        gold_ids: Sequence,
+        bank: LabelBank,
+        *,
+        rerank_k: int = 5,
+        ks: Sequence[int] = (1, 3, 5, 10, 25),
+        map_k: int = 25,
+        batch_size: int = 8,
+        debias: bool = False,
+    ) -> dict:
+        """Rerank the top-*rerank_k* retriever candidates and evaluate the spliced full rankings."""
+        top_id_lists = [list(r)[:rerank_k] for r in ranked_ids]
+        cand_texts = [bank.texts_of(ids) for ids in top_id_lists]
+        orders = self.rerank_batch(queries, cand_texts, batch_size=batch_size, debias=debias)
+        reranked_full = []
+        for full_ids, top_ids, order in zip(ranked_ids, top_id_lists, orders):
+            reordered_top = [top_ids[i] for i in order]
+            reranked_full.append(reordered_top + list(full_ids)[rerank_k:])
 
-        self.model.eval()
-        with torch.no_grad():
-            logits = self.model(**inputs).logits[0, -1]
-
-        letter_ids = self._letter_token_ids(len(candidate_texts))
-        letter_scores = logits[letter_ids]
-        order = torch.argsort(letter_scores, descending=True).tolist()
-        return order
+        metrics = evaluate_rankings(gold_ids, reranked_full, ks=ks, map_k=map_k)
+        metrics["reranked"] = reranked_full
+        return metrics
 
     def train(
         self,

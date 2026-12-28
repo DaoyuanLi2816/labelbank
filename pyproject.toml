@@ -1,14 +1,14 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "labelbank"
-version = "0.2.1"
-description = "Retrieve + rerank over a closed label bank: LLM bi-encoders with self-mined hard negatives and a generative listwise reranker"
+version = "0.3.0"
+description = "Retrieve + rerank over a closed label bank: LLM bi-encoders with self-mined hard negatives and a position-debiased generative listwise reranker"
 readme = "README.md"
-requires-python = ">=3.9"
-license = { text = "MIT" }
+requires-python = ">=3.10"
+license = "MIT"
 authors = [{ name = "Daoyuan Li", email = "lidaoyuan2816@gmail.com" }]
 keywords = [
     "dense-retrieval",
@@ -21,44 +21,65 @@ keywords = [
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
-    "numpy",
-    "pandas",
-    "pyyaml",
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
 # Retrieval: embed queries/labels with a HF backbone and search the bank.
-retrieve = ["torch", "transformers>=4.46", "peft", "accelerate"]
+retrieve = ["torch>=2.4", "transformers>=4.46,<6", "peft>=0.13,<1", "accelerate>=1.0,<2"]
 # Reranking: train/serve the generative listwise reranker.
-rerank = ["torch", "transformers>=4.46", "peft", "trl>=0.12", "datasets", "accelerate"]
+rerank = ["torch>=2.4", "transformers>=4.46,<6", "peft>=0.13,<1", "trl>=0.12,<2", "datasets>=2.20,<6", "accelerate>=1.0,<2"]
 # Everything needed to train both stages.
 train = [
-    "torch",
-    "transformers>=4.46",
-    "peft",
-    "trl>=0.12",
-    "datasets",
-    "accelerate",
+    "torch>=2.4",
+    "transformers>=4.46,<6",
+    "peft>=0.13,<1",
+    "trl>=0.12,<2",
+    "datasets>=2.20,<6",
+    "accelerate>=1.0,<2",
 ]
-test = ["pytest", "torch", "polars", "pyarrow"]
+test = ["pytest>=8", "torch>=2.4", "polars>=1.0", "pyarrow>=15"]
+dev = ["build>=1.2", "ruff>=0.11", "twine>=6"]
+
+[project.scripts]
+labelbank = "labelbank.run:main"
 
 [project.urls]
 Homepage = "https://github.com/DaoyuanLi2816/labelbank"
+Changelog = "https://github.com/DaoyuanLi2816/labelbank/blob/main/CHANGELOG.md"
 Issues = "https://github.com/DaoyuanLi2816/labelbank/issues"
+Source = "https://github.com/DaoyuanLi2816/labelbank"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+extend-exclude = [
+    "competition",
+    "tests/reference_impl.py",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/test_losses.py" = ["E402"]
+"tests/test_pooling.py" = ["E402"]

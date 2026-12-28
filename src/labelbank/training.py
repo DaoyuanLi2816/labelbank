@@ -7,9 +7,11 @@ temperature 0.01. Requires the ``[retrieve]`` extra.
 
 from __future__ import annotations
 
+import math
 import random
-from dataclasses import dataclass, field
-from typing import Optional, Sequence
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Optional
 
 from .formatting import format_label, format_query
 from .losses import no_in_batch_neg_loss
@@ -28,6 +30,7 @@ class RetrieverTrainConfig:
     temperature: float = 0.01
     one_cycle_pct_start: float = 0.1
     max_grad_norm: float = 10.0
+    gradient_checkpointing: bool = False
     seed: int = 42
     shuffle: bool = True
 
@@ -70,16 +73,21 @@ def train_retriever(
 
     rng = random.Random(cfg.seed)
 
-    optimizer = torch.optim.AdamW(
-        model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay
-    )
-    steps_per_epoch = max(
-        1, len(pairs) // cfg.batch_size // cfg.gradient_accumulation_steps
-    )
+    if cfg.gradient_checkpointing and hasattr(model, "gradient_checkpointing_enable"):
+        model.gradient_checkpointing_enable()
+
+    trainable_params = [p for p in model.parameters() if p.requires_grad]
+    if not trainable_params:
+        trainable_params = list(model.parameters())
+
+    optimizer = torch.optim.AdamW(trainable_params, lr=cfg.lr, weight_decay=cfg.weight_decay)
+    num_microbatches = max(1, math.ceil(len(pairs) / cfg.batch_size))
+    steps_per_epoch = max(1, math.ceil(num_microbatches / cfg.gradient_accumulation_steps))
+    total_steps = max(1, cfg.epochs * steps_per_epoch)
     scheduler = OneCycleLR(
         optimizer,
         max_lr=cfg.lr,
-        total_steps=cfg.epochs * steps_per_epoch,
+        total_steps=total_steps,
         pct_start=cfg.one_cycle_pct_start,
         anneal_strategy="cos",
         div_factor=25.0,
@@ -89,10 +97,13 @@ def train_retriever(
     losses = []
     for _ in range(cfg.epochs):
         model.train()
+        optimizer.zero_grad()
         order = list(range(len(pairs)))
         if cfg.shuffle:
             rng.shuffle(order)
 
+        accum_loss = 0.0
+        accum_count = 0
         for batch_idx in range(0, len(order), cfg.batch_size):
             batch = [pairs[i] for i in order[batch_idx : batch_idx + cfg.batch_size]]
             batch_queries = [q for q, _ in batch]
@@ -107,17 +118,27 @@ def train_retriever(
             q_emb = F.normalize(q_emb, p=2, dim=1)
             p_emb = F.normalize(p_emb, p=2, dim=1)
 
-            _, loss = no_in_batch_neg_loss(q_emb, p_emb, temperature=cfg.temperature)
-            loss = loss / cfg.gradient_accumulation_steps
-            loss.backward()
-            clip_grad_norm_(model.parameters(), max_norm=cfg.max_grad_norm)
+            _, raw_loss = no_in_batch_neg_loss(q_emb, p_emb, temperature=cfg.temperature)
+            is_last = (batch_idx + cfg.batch_size) >= len(order)
+            remaining = len(order) - batch_idx
+            step_divisor = (
+                cfg.gradient_accumulation_steps
+                if (accum_count + 1 == cfg.gradient_accumulation_steps or not is_last)
+                else max(1, accum_count + 1)
+            )
+            del remaining
+            (raw_loss / step_divisor).backward()
+            accum_loss += float(raw_loss.item())
+            accum_count += 1
 
-            accum_step = batch_idx // cfg.batch_size + 1
-            if accum_step % cfg.gradient_accumulation_steps == 0:
+            if accum_count == cfg.gradient_accumulation_steps or is_last:
+                clip_grad_norm_(trainable_params, max_norm=cfg.max_grad_norm)
                 optimizer.step()
                 optimizer.zero_grad()
-                if scheduler.last_epoch < scheduler.total_steps - 1:
+                if scheduler.last_epoch < total_steps - 1:
                     scheduler.step()
-                losses.append(loss.item() * cfg.gradient_accumulation_steps)
+                losses.append(accum_loss / accum_count)
+                accum_loss = 0.0
+                accum_count = 0
 
     return losses

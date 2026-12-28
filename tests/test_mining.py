@@ -3,6 +3,7 @@
 import random
 
 import reference_impl as ref
+
 from labelbank import build_pools, ensure_gold_in_top_k, gold_first_pool
 
 
@@ -25,9 +26,7 @@ class TestCompetitionEquivalence:
             preds = rng.sample(range(1000), depth)
             gold = rng.randrange(1000)
             topk = rng.choice([5, 25, 50])
-            assert gold_first_pool(preds, gold, topk) == ref.adjust_passage_ids(
-                preds, gold, topk
-            )
+            assert gold_first_pool(preds, gold, topk) == ref.adjust_passage_ids(preds, gold, topk)
 
     def test_input_not_mutated(self):
         preds = [1, 2, 3]
@@ -64,7 +63,6 @@ class TestEnsureGoldInTopK:
     def test_gold_position_varies(self):
         rng = random.Random(0)
         positions = {
-            ensure_gold_in_top_k(list(range(5)), gold=0, k=5, rng=rng)[1]
-            for _ in range(100)
+            ensure_gold_in_top_k(list(range(5)), gold=0, k=5, rng=rng)[1] for _ in range(100)
         }
         assert len(positions) == 5  # no position prior

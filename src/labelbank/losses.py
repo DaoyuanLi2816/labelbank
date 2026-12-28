@@ -24,7 +24,9 @@ __all__ = [
 ]
 
 
-def get_local_score(q_reps: torch.Tensor, p_reps: torch.Tensor, all_scores: torch.Tensor) -> torch.Tensor:
+def get_local_score(
+    q_reps: torch.Tensor, p_reps: torch.Tensor, all_scores: torch.Tensor
+) -> torch.Tensor:
     """Select each query's own group of scores from the full score matrix.
 
     Args:
@@ -59,7 +61,9 @@ def compute_score(q_reps: torch.Tensor, p_reps: torch.Tensor, temperature: float
     return scores
 
 
-def compute_local_score(q_reps: torch.Tensor, p_reps: torch.Tensor, temperature: float) -> torch.Tensor:
+def compute_local_score(
+    q_reps: torch.Tensor, p_reps: torch.Tensor, temperature: float
+) -> torch.Tensor:
     """Within-group scores of shape ``(batch_size, group_size)``."""
     all_scores = compute_score(q_reps, p_reps, temperature)
     return get_local_score(q_reps, p_reps, all_scores)
@@ -90,9 +94,7 @@ def no_in_batch_neg_loss(
         matrix and the scalar loss.
     """
     local_scores = compute_local_score(q_reps, p_reps, temperature)
-    local_targets = torch.zeros(
-        local_scores.size(0), device=local_scores.device, dtype=torch.long
-    )
+    local_targets = torch.zeros(local_scores.size(0), device=local_scores.device, dtype=torch.long)
     loss = compute_loss(local_scores, local_targets)
     return local_scores, loss
 
